@@ -42,7 +42,32 @@
 				inset: 0;
 				width: 100%;
 				height: 100%;
-				display: block
+				display: block;
+				touch-action: none
+			}
+
+			.zoom {
+				position: fixed;
+				right: calc(env(safe-area-inset-right, 0px) + 14px);
+				top: 50%;
+				transform: translateY(-50%);
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				z-index: 5
+			}
+
+			.zoom button {
+				width: 42px;
+				height: 42px;
+				padding: 0;
+				border-radius: 50%;
+				font-size: 20px;
+				line-height: 1;
+				letter-spacing: 0;
+				text-indent: 0;
+				background: rgba(18, 7, 6, .35);
+				backdrop-filter: blur(4px)
 			}
 
 			.hud {
@@ -173,6 +198,8 @@
 	</head>
 	<body>
 		<canvas id="c"></canvas>
+		<div class="zoom"><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="缩小">−</button><button
+				id="zreset" aria-label="还原" style="font-size:15px">1:1</button></div>
 		<div class="hud top">
 			<h1>掷杯问卜</h1>
 			<p>心中默念所求之事</p>
@@ -183,7 +210,7 @@
 			<button id="btn">掷 杯</button>
 			<div><button id="shake" style="pointer-events:auto">开启摇一摇</button><button id="snd"
 					style="pointer-events:auto">音效 开启</button></div>
-			<div id="hint">点击屏幕 · 空格键 · 摇动手机</div>
+			<div id="hint">点击屏幕 · 空格键 · 摇动手机 · 滚轮/双指缩放</div>
 		</div>
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 		<script>
@@ -199,16 +226,24 @@
 				renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 				var scene = new THREE.Scene();
 				var camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
+				var zoom = 1,
+					zoomT = 1,
+					baseD = 8.5;
+
+				function applyCam() {
+					var d = baseD / zoom;
+					camera.position.set(0, d * .85, d * .62);
+					camera.lookAt(0, 0, .6);
+					camera.updateProjectionMatrix();
+				}
 
 				function resize() {
 					var w = innerWidth,
 						h = innerHeight;
 					renderer.setSize(w, h, false);
 					camera.aspect = w / h;
-					var d = w / h < 0.8 ? 11.5 : 8.5;
-					camera.position.set(0, d * .85, d * .62);
-					camera.lookAt(0, 0, .6);
-					camera.updateProjectionMatrix();
+					baseD = w / h < 0.8 ? 11.5 : 8.5;
+					applyCam();
 				}
 				addEventListener('resize', resize);
 				resize();
@@ -471,6 +506,10 @@
 						});
 						if (t >= total) finish();
 					}
+					if (Math.abs(zoomT - zoom) > .001) {
+						zoom += (zoomT - zoom) * .15;
+						applyCam();
+					}
 					renderer.render(scene, camera);
 				}
 				loop();
@@ -587,7 +626,83 @@
 					e.stopPropagation();
 					startThrow()
 				});
-				canvas.addEventListener('pointerdown', startThrow);
+				// zoom: wheel / trackpad pinch / two-finger pinch / buttons / keys; a tap without dragging throws
+				function setZ(z) {
+					zoomT = Math.max(.6, Math.min(2.4, z))
+				}
+				canvas.addEventListener('wheel', function(e) {
+					e.preventDefault();
+					setZ(zoomT * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)))
+				}, {
+					passive: false
+				});
+				var ptrs = {},
+					pinch = 0,
+					moved = false,
+					multi = false,
+					sx = 0,
+					sy = 0;
+
+				function pdist() {
+					var k = Object.keys(ptrs),
+						a = ptrs[k[0]],
+						b = ptrs[k[1]];
+					return Math.hypot(a.x - b.x, a.y - b.y)
+				}
+				canvas.addEventListener('pointerdown', function(e) {
+					ptrs[e.pointerId] = {
+						x: e.clientX,
+						y: e.clientY
+					};
+					if (Object.keys(ptrs).length === 1) {
+						sx = e.clientX;
+						sy = e.clientY;
+						moved = false;
+						multi = false
+					} else {
+						multi = true;
+						pinch = pdist()
+					}
+					try {
+						canvas.setPointerCapture(e.pointerId)
+					} catch (_) {}
+				});
+				canvas.addEventListener('pointermove', function(e) {
+					if (!ptrs[e.pointerId]) return;
+					ptrs[e.pointerId] = {
+						x: e.clientX,
+						y: e.clientY
+					};
+					if (Object.keys(ptrs).length === 2) {
+						var d = pdist();
+						if (pinch > 0) setZ(zoomT * d / pinch);
+						pinch = d
+					} else if (Math.hypot(e.clientX - sx, e.clientY - sy) > 8) moved = true;
+				});
+
+				function pend(e) {
+					if (!ptrs[e.pointerId]) return;
+					delete ptrs[e.pointerId];
+					var n = Object.keys(ptrs).length;
+					pinch = 0;
+					if (n === 0 && !multi && !moved && e.type === 'pointerup') startThrow();
+				}
+				canvas.addEventListener('pointerup', pend);
+				canvas.addEventListener('pointercancel', pend);
+				document.getElementById('zin').addEventListener('click', function() {
+					setZ(zoomT * 1.25)
+				});
+				document.getElementById('zout').addEventListener('click', function() {
+					setZ(zoomT / 1.25)
+				});
+				document.getElementById('zreset').addEventListener('click', function() {
+					setZ(1)
+				});
+				addEventListener('keydown', function(e) {
+					if (e.key === '+' || e.key === '=') setZ(zoomT * 1.25);
+					else if (e.key === '-') setZ(zoomT / 1.25);
+					else if (e.key === '0') setZ(1)
+				});
 				addEventListener('keydown', function(e) {
 					if (e.code === 'Space') {
 						e.preventDefault();

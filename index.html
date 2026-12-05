@@ -198,8 +198,6 @@
 	</head>
 	<body>
 		<canvas id="c"></canvas>
-		<div class="zoom"><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="缩小">−</button><button
-				id="zreset" aria-label="还原" style="font-size:15px">1:1</button></div>
 		<div class="hud top">
 			<h1>掷杯问卜</h1>
 			<p>心中默念所求之事</p>
@@ -242,7 +240,10 @@
 						h = innerHeight;
 					renderer.setSize(w, h, false);
 					camera.aspect = w / h;
-					baseD = w / h < 0.8 ? 11.5 : 8.5;
+					var tv = Math.tan(camera.fov * Math.PI / 360),
+						k = 1.0522;
+					/* fit: both cups (x up to +-3.7) and their depth (about 2.9) must fit in view */
+					baseD = Math.max(3.7 / (tv * camera.aspect * k), 2.9 / (tv * k));
 					applyCam();
 				}
 				addEventListener('resize', resize);
@@ -689,15 +690,6 @@
 				}
 				canvas.addEventListener('pointerup', pend);
 				canvas.addEventListener('pointercancel', pend);
-				document.getElementById('zin').addEventListener('click', function() {
-					setZ(zoomT * 1.25)
-				});
-				document.getElementById('zout').addEventListener('click', function() {
-					setZ(zoomT / 1.25)
-				});
-				document.getElementById('zreset').addEventListener('click', function() {
-					setZ(1)
-				});
 				addEventListener('keydown', function(e) {
 					if (e.key === '+' || e.key === '=') setZ(zoomT * 1.25);
 					else if (e.key === '-') setZ(zoomT / 1.25);

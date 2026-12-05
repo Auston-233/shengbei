@@ -1,212 +1,655 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>掷杯问卜</title>
-<style>
-:root{--bg1:#3a1612;--bg2:#120706;--gold:#e8c27a;--ink:#f6e7cf;--dim:rgba(246,231,207,.55);color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--bg2);color:var(--ink);font-family:"Songti SC","Noto Serif SC","STSong",serif;user-select:none}
-body{background:radial-gradient(ellipse at 50% 35%,var(--bg1),var(--bg2) 75%)}
-#c{position:fixed;inset:0;width:100%;height:100%;display:block}
-.hud{position:fixed;left:0;right:0;pointer-events:none;text-align:center}
-.top{top:calc(env(safe-area-inset-top,0px) + 22px)}
-.top h1{margin:0;font-size:20px;letter-spacing:.5em;font-weight:400;color:var(--gold)}
-.top p{margin:6px 0 0;font-size:12px;letter-spacing:.2em;color:var(--dim)}
-.result{top:20%;opacity:0;transition:opacity .6s,transform .6s;transform:translateY(8px)}
-.result.show{opacity:1;transform:none}
-.result b{display:block;font-size:44px;font-weight:600;letter-spacing:.3em;margin-right:-.3em;color:var(--gold);text-shadow:0 0 24px rgba(232,194,122,.45)}
-.result span{display:block;margin-top:8px;font-size:14px;letter-spacing:.15em;color:var(--ink)}
-.bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 28px);pointer-events:auto}
-.hist{display:flex;justify-content:center;gap:8px;height:18px;margin-bottom:14px}
-.hist i{font-style:normal;font-size:12px;padding:1px 8px;border:1px solid rgba(232,194,122,.35);border-radius:10px;color:var(--dim)}
-.hist i.s{color:var(--gold);border-color:var(--gold)}
-button{font:inherit;cursor:pointer;color:var(--ink);background:none;border:1px solid rgba(232,194,122,.5);border-radius:28px;padding:12px 34px;font-size:18px;letter-spacing:.4em;text-indent:.4em;transition:background .2s,opacity .2s}
-button:active{background:rgba(232,194,122,.18)}
-button:disabled{opacity:.4;cursor:default}
-#shake{display:block;margin:12px auto 0;border:none;font-size:12px;letter-spacing:.15em;color:var(--dim);padding:6px 12px}
-#hint{margin-top:10px;font-size:12px;color:var(--dim);letter-spacing:.2em}
-</style>
-</head>
-<body>
-<canvas id="c"></canvas>
-<div class="hud top"><h1>掷杯问卜</h1><p>心中默念所求之事</p></div>
-<div class="hud result" id="res"><b id="rn"></b><span id="rd"></span></div>
-<div class="hud bottom">
-  <div class="hist" id="hist"></div>
-  <button id="btn">掷 杯</button>
-  <button id="shake" style="pointer-events:auto">开启摇一摇</button>
-  <div id="hint">点击屏幕 · 空格键 · 摇动手机</div>
-</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
-(function(){
-var canvas=document.getElementById('c');
-var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-var scene=new THREE.Scene();
-var camera=new THREE.PerspectiveCamera(38,1,.1,100);
-function resize(){var w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
-  var d=w/h<0.8?11.5:8.5;camera.position.set(0,d*.85,d*.62);camera.lookAt(0,0,.6);camera.updateProjectionMatrix();}
-addEventListener('resize',resize);resize();
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+		<title>掷杯问卜</title>
+		<style>
+			:root {
+				--bg1: #3a1612;
+				--bg2: #120706;
+				--gold: #e8c27a;
+				--ink: #f6e7cf;
+				--dim: rgba(246, 231, 207, .55);
+				color-scheme: dark;
+				box-sizing: border-box;
+				padding-top: env(safe-area-inset-top, 0px);
+				padding-bottom: env(safe-area-inset-bottom, 0px)
+			}
 
-scene.add(new THREE.HemisphereLight(0xffe6c8,0x40160f,.7));
-var sun=new THREE.DirectionalLight(0xfff0d8,1.1);sun.position.set(-3,9,4);sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);var sc=sun.shadow.camera;sc.left=-6;sc.right=6;sc.top=6;sc.bottom=-6;sc.near=1;sc.far=25;sun.shadow.radius=4;
-scene.add(sun);
-var rim=new THREE.PointLight(0xe8a860,.6,20);rim.position.set(3,3,-3);scene.add(rim);
+			* {
+				box-sizing: border-box;
+				-webkit-tap-highlight-color: transparent
+			}
 
-// floor
-var floor=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.ShadowMaterial({opacity:.45}));
-floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
-var ring=new THREE.Mesh(new THREE.RingGeometry(2.9,2.94,96),new THREE.MeshBasicMaterial({color:0xe8c27a,transparent:true,opacity:.35,side:THREE.DoubleSide}));
-ring.rotation.x=-Math.PI/2;ring.position.y=.005;scene.add(ring);
-var ring2=ring.clone();ring2.geometry=new THREE.RingGeometry(3.2,3.21,96);ring2.material=ring.material.clone();ring2.material.opacity=.18;scene.add(ring2);
+			html,
+			body {
+				height: 100%;
+				margin: 0;
+				overflow: hidden;
+				background: var(--bg2);
+				color: var(--ink);
+				font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+				user-select: none
+			}
 
-// block geometry: crescent plan, flat bottom, rounded top
-function makeGeo(){
-  var s=new THREE.Shape();
-  s.moveTo(-1.25,-.1);s.bezierCurveTo(-.95,.95,.95,.95,1.25,-.1);
-  s.bezierCurveTo(.8,.15,-.8,.15,-1.25,-.1);
-  var g=new THREE.ExtrudeGeometry(s,{depth:.01,bevelEnabled:true,bevelThickness:.45,bevelSize:.2,bevelOffset:0,bevelSegments:10,curveSegments:28});
-  var p=g.attributes.position;
-  for(var i=0;i<p.count;i++){if(p.getZ(i)<0)p.setZ(i,0);}
-  g.computeVertexNormals();
-  // angle-limited smoothing
-  var n=g.attributes.normal,map={},i,k;
-  for(i=0;i<p.count;i++){k=Math.round(p.getX(i)*1e3)+'_'+Math.round(p.getY(i)*1e3)+'_'+Math.round(p.getZ(i)*1e3);(map[k]=map[k]||[]).push(i);}
-  var out=new Float32Array(n.array.length);
-  for(i=0;i<p.count;i++){
-    k=Math.round(p.getX(i)*1e3)+'_'+Math.round(p.getY(i)*1e3)+'_'+Math.round(p.getZ(i)*1e3);
-    var a=new THREE.Vector3(n.getX(i),n.getY(i),n.getZ(i)),sum=new THREE.Vector3(),l=map[k];
-    if(a.lengthSq()<.5){continue}
-    for(var j=0;j<l.length;j++){var b=new THREE.Vector3(n.getX(l[j]),n.getY(l[j]),n.getZ(l[j]));if(b.lengthSq()>.5&&b.dot(a)>.55)sum.add(b);}
-    sum.normalize();out[i*3]=sum.x;out[i*3+1]=sum.y;out[i*3+2]=sum.z;
-  }
-  for(i=0;i<p.count;i++){if(out[i*3]||out[i*3+1]||out[i*3+2])n.setXYZ(i,out[i*3],out[i*3+1],out[i*3+2]);}
-  g.rotateX(-Math.PI/2);g.computeBoundingBox();
-  var c=g.boundingBox;g.translate(-(c.max.x+c.min.x)/2,0,-(c.max.z+c.min.z)/2);
-  return g;
-}
-var geo=makeGeo();geo.computeBoundingBox();var H=geo.boundingBox.max.y;
-var mat=new THREE.MeshPhysicalMaterial({color:0xb3221a,roughness:.32,metalness:.05,clearcoat:1,clearcoatRoughness:.15});
+			body {
+				background: radial-gradient(ellipse at 50% 35%, var(--bg1), var(--bg2) 75%)
+			}
 
-var V=THREE.Vector3,Q=THREE.Quaternion;
-var blocks=[0,1].map(function(i){
-  var m=new THREE.Mesh(geo,mat);m.castShadow=true;scene.add(m);
-  var b={m:m,flipped:i===1,x:i?1.1:-1.1,z:.2,q:new Q()};
-  b.q.setFromAxisAngle(new V(0,1,0),i?.6:-.5);
-  if(b.flipped)b.q.multiply(new Q().setFromAxisAngle(new V(1,0,0),Math.PI));
-  m.position.set(b.x,b.flipped?H:0,b.z);m.quaternion.copy(b.q);return b;
-});
+			#c {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				display: block
+			}
 
-var TF=1.35,BNC=[[.36,.7],[.22,.26],[.14,.08]],REST=.9,total=0;
-var T0=0,throwing=false,hist=[];
-function rnd(a,b){return a+Math.random()*(b-a)}
-function ease(s){return s<.5?2*s*s:1-Math.pow(-2*s+2,2)/2}
-function startThrow(){
-  if(throwing)return;throwing=true;
-  document.getElementById('res').classList.remove('show');
-  document.getElementById('btn').disabled=true;
-  blocks.forEach(function(b,i){
-    b.x0=b.m.position.x;b.y0=b.m.position.y;b.z0=b.m.position.z;b.q0=b.m.quaternion.clone();
-    b.flipped=Math.random()<.5;
-    b.x1=i?rnd(.7,1.8):rnd(-1.8,-.7);b.z1=rnd(-.6,.9);b.y1=b.flipped?H:0;
-    b.apex=rnd(2.6,3.6);b.turns=Math.round(rnd(3,5));
-    b.axis=new V(rnd(-1,1),rnd(-.3,.3),rnd(-1,1)).normalize();
-    b.qT=new Q().setFromAxisAngle(new V(0,1,0),rnd(0,Math.PI*2));
-    if(b.flipped)b.qT.multiply(new Q().setFromAxisAngle(new V(1,0,0),Math.PI));
-    b.wob=new V(rnd(-1,1),0,rnd(-1,1)).normalize();b.delay=i*.09;
-    b.rockDir=rnd(0,1)<.5?1:-1;b.drift=rnd(-.25,.25);
-  });
-  T0=performance.now()/1000;total=.09+TF+BNC.reduce(function(a,c){return a+c[0]},0)+REST;
-}
-var tmpQ=new Q(),tmpQ2=new Q();
-function pose(b,t){
-  t-=b.delay;if(t<0)return;
-  var m=b.m,s,u;
-  if(t<TF){
-    s=t/TF;var e=1-Math.pow(1-s,1.6)*.0; 
-    m.position.x=b.x0+(b.x1-b.x0)*ease(s*.85+.15*s);
-    m.position.z=b.z0+(b.z1-b.z0)*ease(s*.85+.15*s);
-    m.position.y=b.y0+(b.y1-b.y0)*s+4*b.apex*s*(1-s);
-    tmpQ.setFromAxisAngle(b.axis,(1-s)*b.turns*Math.PI*2);
-    tmpQ2.copy(b.qT).multiply(tmpQ);
-    m.quaternion.copy(b.q0).slerp(tmpQ2,Math.min(1,s*4));
-    return;
-  }
-  u=t-TF;m.position.x=b.x1;m.position.z=b.z1;
-  for(var i=0;i<BNC.length;i++){
-    var d=BNC[i][0];
-    if(u<d){
-      var v=u/d,dec=Math.pow(.45,i);
-      m.position.y=b.y1+BNC[i][1]*4*v*(1-v);
-      m.position.x=b.x1+b.drift*(1-Math.pow(.4,i))*.5+b.drift*(i+v)*.12;
-      tmpQ.setFromAxisAngle(b.wob,.5*dec*Math.sin(v*Math.PI*(i?1.5:1)));
-      m.quaternion.copy(b.qT).multiply(tmpQ);return;
-    }
-    u-=d;
-  }
-  m.position.x=b.x1+b.drift*.5;
-  m.position.y=b.y1;
-  var amp=(b.flipped?.2:.05)*Math.exp(-4.2*u);
-  tmpQ.setFromAxisAngle(b.wob,amp*Math.cos(11*u)*b.rockDir);
-  m.quaternion.copy(b.qT).multiply(tmpQ);
-}
-var NAMES={sheng:['圣杯','一阴一阳，神明应允'],xiao:['笑杯','两面皆阳，神明未决，宜再问'],yin:['阴杯','两面皆阴，神明不允，且再思量']};
-function finish(){
-  throwing=false;document.getElementById('btn').disabled=false;
-  var f=blocks[0].flipped+blocks[1].flipped,k=f===1?'sheng':f===2?'xiao':'yin';
-  document.getElementById('rn').textContent=NAMES[k][0];
-  document.getElementById('rd').textContent=NAMES[k][1];
-  document.getElementById('res').classList.add('show');
-  hist.unshift(k);hist=hist.slice(0,6);
-  var h=document.getElementById('hist');h.innerHTML='';
-  hist.forEach(function(x,i){var e=document.createElement('i');e.textContent=NAMES[x][0];if(x==='sheng')e.className='s';e.style.opacity=1-i*.14;h.appendChild(e)});
-}
-function loop(){
-  requestAnimationFrame(loop);
-  if(throwing){
-    var t=performance.now()/1000-T0;
-    blocks.forEach(function(b){pose(b,t)});
-    if(t>=total)finish();
-  }
-  renderer.render(scene,camera);
-}
-loop();
+			.hud {
+				position: fixed;
+				left: 0;
+				right: 0;
+				pointer-events: none;
+				text-align: center
+			}
 
-// inputs
-document.getElementById('btn').addEventListener('click',function(e){e.stopPropagation();startThrow()});
-canvas.addEventListener('pointerdown',startThrow);
-addEventListener('keydown',function(e){if(e.code==='Space'){e.preventDefault();startThrow()}});
+			.top {
+				top: calc(env(safe-area-inset-top, 0px) + 22px)
+			}
 
-// shake via motion sensor
-var shakeOn=false,last=null,lastT=0,sb=document.getElementById('shake');
-function onMotion(e){
-  var a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
-  if(last){
-    var d=Math.abs(a.x-last.x)+Math.abs(a.y-last.y)+Math.abs(a.z-last.z);
-    var now=Date.now();
-    if(d>28&&now-lastT>1200&&!throwing){lastT=now;startThrow();if(navigator.vibrate)navigator.vibrate(40)}
-  }
-  last={x:a.x,y:a.y,z:a.z};
-}
-function enableShake(){
-  shakeOn=true;addEventListener('devicemotion',onMotion);sb.textContent='摇一摇已开启';
-}
-sb.addEventListener('click',function(e){
-  e.stopPropagation();
-  if(shakeOn){shakeOn=false;removeEventListener('devicemotion',onMotion);sb.textContent='开启摇一摇';return}
-  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
-    DeviceMotionEvent.requestPermission().then(function(r){if(r==='granted')enableShake();else sb.textContent='未获得传感器权限'}).catch(function(){sb.textContent='无法使用传感器'});
-  }else if('DeviceMotionEvent' in window){enableShake()}
-  else sb.textContent='设备不支持摇一摇';
-});
-// auto-enable on devices that don't need permission (Android etc.)
-if('DeviceMotionEvent' in window&&typeof DeviceMotionEvent.requestPermission!=='function'&&/Mobi|Android/i.test(navigator.userAgent))enableShake();
-})();
-</script>
-</body>
+			.top h1 {
+				margin: 0;
+				font-size: 20px;
+				letter-spacing: .5em;
+				font-weight: 400;
+				color: var(--gold)
+			}
+
+			.top p {
+				margin: 6px 0 0;
+				font-size: 12px;
+				letter-spacing: .2em;
+				color: var(--dim)
+			}
+
+			.result {
+				top: 20%;
+				opacity: 0;
+				transition: opacity .6s, transform .6s;
+				transform: translateY(8px)
+			}
+
+			.result.show {
+				opacity: 1;
+				transform: none
+			}
+
+			.result b {
+				display: block;
+				font-size: 44px;
+				font-weight: 600;
+				letter-spacing: .3em;
+				margin-right: -.3em;
+				color: var(--gold);
+				text-shadow: 0 0 24px rgba(232, 194, 122, .45)
+			}
+
+			.result span {
+				display: block;
+				margin-top: 8px;
+				font-size: 14px;
+				letter-spacing: .15em;
+				color: var(--ink)
+			}
+
+			.bottom {
+				bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
+				pointer-events: auto
+			}
+
+			.hist {
+				display: flex;
+				justify-content: center;
+				gap: 8px;
+				height: 18px;
+				margin-bottom: 14px
+			}
+
+			.hist i {
+				font-style: normal;
+				font-size: 12px;
+				padding: 1px 8px;
+				border: 1px solid rgba(232, 194, 122, .35);
+				border-radius: 10px;
+				color: var(--dim)
+			}
+
+			.hist i.s {
+				color: var(--gold);
+				border-color: var(--gold)
+			}
+
+			button {
+				font: inherit;
+				cursor: pointer;
+				color: var(--ink);
+				background: none;
+				border: 1px solid rgba(232, 194, 122, .5);
+				border-radius: 28px;
+				padding: 12px 34px;
+				font-size: 18px;
+				letter-spacing: .4em;
+				text-indent: .4em;
+				transition: background .2s, opacity .2s
+			}
+
+			button:active {
+				background: rgba(232, 194, 122, .18)
+			}
+
+			button:disabled {
+				opacity: .4;
+				cursor: default
+			}
+
+			#shake,
+			#snd {
+				display: inline-block;
+				margin: 12px 4px 0;
+				border: none;
+				font-size: 12px;
+				letter-spacing: .15em;
+				color: var(--dim);
+				padding: 6px 12px
+			}
+
+			#hint {
+				margin-top: 10px;
+				font-size: 12px;
+				color: var(--dim);
+				letter-spacing: .2em
+			}
+		</style>
+	</head>
+	<body>
+		<canvas id="c"></canvas>
+		<div class="hud top">
+			<h1>掷杯问卜</h1>
+			<p>心中默念所求之事</p>
+		</div>
+		<div class="hud result" id="res"><b id="rn"></b><span id="rd"></span></div>
+		<div class="hud bottom">
+			<div class="hist" id="hist"></div>
+			<button id="btn">掷 杯</button>
+			<div><button id="shake" style="pointer-events:auto">开启摇一摇</button><button id="snd"
+					style="pointer-events:auto">音效 开启</button></div>
+			<div id="hint">点击屏幕 · 空格键 · 摇动手机</div>
+		</div>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+		<script>
+			(function() {
+				var canvas = document.getElementById('c');
+				var renderer = new THREE.WebGLRenderer({
+					canvas: canvas,
+					antialias: true,
+					alpha: true
+				});
+				renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+				renderer.shadowMap.enabled = true;
+				renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+				var scene = new THREE.Scene();
+				var camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
+
+				function resize() {
+					var w = innerWidth,
+						h = innerHeight;
+					renderer.setSize(w, h, false);
+					camera.aspect = w / h;
+					var d = w / h < 0.8 ? 11.5 : 8.5;
+					camera.position.set(0, d * .85, d * .62);
+					camera.lookAt(0, 0, .6);
+					camera.updateProjectionMatrix();
+				}
+				addEventListener('resize', resize);
+				resize();
+
+				scene.add(new THREE.HemisphereLight(0xffe6c8, 0x40160f, .7));
+				var sun = new THREE.DirectionalLight(0xfff0d8, 1.1);
+				sun.position.set(-3, 9, 4);
+				sun.castShadow = true;
+				sun.shadow.mapSize.set(1024, 1024);
+				var sc = sun.shadow.camera;
+				sc.left = -6;
+				sc.right = 6;
+				sc.top = 6;
+				sc.bottom = -6;
+				sc.near = 1;
+				sc.far = 25;
+				sun.shadow.radius = 4;
+				scene.add(sun);
+				var rim = new THREE.PointLight(0xe8a860, .6, 20);
+				rim.position.set(3, 3, -3);
+				scene.add(rim);
+
+				// floor
+				var floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({
+					opacity: .45
+				}));
+				floor.rotation.x = -Math.PI / 2;
+				floor.receiveShadow = true;
+				scene.add(floor);
+				var ring = new THREE.Mesh(new THREE.RingGeometry(2.9, 2.94, 96), new THREE.MeshBasicMaterial({
+					color: 0xe8c27a,
+					transparent: true,
+					opacity: .35,
+					side: THREE.DoubleSide
+				}));
+				ring.rotation.x = -Math.PI / 2;
+				ring.position.y = .005;
+				scene.add(ring);
+				var ring2 = ring.clone();
+				ring2.geometry = new THREE.RingGeometry(3.2, 3.21, 96);
+				ring2.material = ring.material.clone();
+				ring2.material.opacity = .18;
+				scene.add(ring2);
+
+				// block geometry: crescent plan, flat bottom, rounded top
+				function makeGeo() {
+					var s = new THREE.Shape();
+					s.moveTo(-1.25, -.1);
+					s.bezierCurveTo(-.95, .95, .95, .95, 1.25, -.1);
+					s.bezierCurveTo(.8, .15, -.8, .15, -1.25, -.1);
+					var g = new THREE.ExtrudeGeometry(s, {
+						depth: .01,
+						bevelEnabled: true,
+						bevelThickness: .45,
+						bevelSize: .2,
+						bevelOffset: 0,
+						bevelSegments: 10,
+						curveSegments: 28
+					});
+					var p = g.attributes.position;
+					for (var i = 0; i < p.count; i++) {
+						if (p.getZ(i) < 0) p.setZ(i, 0);
+					}
+					g.computeVertexNormals();
+					// angle-limited smoothing
+					var n = g.attributes.normal,
+						map = {},
+						i, k;
+					for (i = 0; i < p.count; i++) {
+						k = Math.round(p.getX(i) * 1e3) + '_' + Math.round(p.getY(i) * 1e3) + '_' + Math.round(p.getZ(i) *
+							1e3);
+						(map[k] = map[k] || []).push(i);
+					}
+					var out = new Float32Array(n.array.length);
+					for (i = 0; i < p.count; i++) {
+						k = Math.round(p.getX(i) * 1e3) + '_' + Math.round(p.getY(i) * 1e3) + '_' + Math.round(p.getZ(i) *
+							1e3);
+						var a = new THREE.Vector3(n.getX(i), n.getY(i), n.getZ(i)),
+							sum = new THREE.Vector3(),
+							l = map[k];
+						if (a.lengthSq() < .5) {
+							continue
+						}
+						for (var j = 0; j < l.length; j++) {
+							var b = new THREE.Vector3(n.getX(l[j]), n.getY(l[j]), n.getZ(l[j]));
+							if (b.lengthSq() > .5 && b.dot(a) > .55) sum.add(b);
+						}
+						sum.normalize();
+						out[i * 3] = sum.x;
+						out[i * 3 + 1] = sum.y;
+						out[i * 3 + 2] = sum.z;
+					}
+					for (i = 0; i < p.count; i++) {
+						if (out[i * 3] || out[i * 3 + 1] || out[i * 3 + 2]) n.setXYZ(i, out[i * 3], out[i * 3 + 1], out[i *
+							3 + 2]);
+					}
+					g.rotateX(-Math.PI / 2);
+					g.computeBoundingBox();
+					var c = g.boundingBox;
+					g.translate(-(c.max.x + c.min.x) / 2, 0, -(c.max.z + c.min.z) / 2);
+					return g;
+				}
+				var geo = makeGeo();
+				geo.computeBoundingBox();
+				var H = geo.boundingBox.max.y;
+				var mat = new THREE.MeshPhysicalMaterial({
+					color: 0xb3221a,
+					roughness: .32,
+					metalness: .05,
+					clearcoat: 1,
+					clearcoatRoughness: .15
+				});
+
+				var V = THREE.Vector3,
+					Q = THREE.Quaternion;
+				var blocks = [0, 1].map(function(i) {
+					var m = new THREE.Mesh(geo, mat);
+					m.castShadow = true;
+					scene.add(m);
+					var b = {
+						m: m,
+						flipped: i === 1,
+						x: i ? 1.1 : -1.1,
+						z: .2,
+						q: new Q()
+					};
+					b.q.setFromAxisAngle(new V(0, 1, 0), i ? .6 : -.5);
+					if (b.flipped) b.q.multiply(new Q().setFromAxisAngle(new V(1, 0, 0), Math.PI));
+					m.position.set(b.x, b.flipped ? H : 0, b.z);
+					m.quaternion.copy(b.q);
+					return b;
+				});
+
+				var TF = 1.35,
+					BNC = [
+						[.36, .7],
+						[.22, .26],
+						[.14, .08]
+					],
+					REST = .9,
+					total = 0;
+				var T0 = 0,
+					throwing = false,
+					hist = [];
+
+				function rnd(a, b) {
+					return a + Math.random() * (b - a)
+				}
+
+				function ease(s) {
+					return s < .5 ? 2 * s * s : 1 - Math.pow(-2 * s + 2, 2) / 2
+				}
+
+				function startThrow() {
+					if (throwing) return;
+					throwing = true;
+					audioInit();
+					document.getElementById('res').classList.remove('show');
+					document.getElementById('btn').disabled = true;
+					blocks.forEach(function(b, i) {
+						b.x0 = b.m.position.x;
+						b.y0 = b.m.position.y;
+						b.z0 = b.m.position.z;
+						b.q0 = b.m.quaternion.clone();
+						b.flipped = Math.random() < .5;
+						b.x1 = i ? rnd(.7, 1.8) : rnd(-1.8, -.7);
+						b.z1 = rnd(-.6, .9);
+						b.y1 = b.flipped ? H : 0;
+						b.apex = rnd(2.6, 3.6);
+						b.turns = Math.round(rnd(3, 5));
+						b.axis = new V(rnd(-1, 1), rnd(-.3, .3), rnd(-1, 1)).normalize();
+						b.qT = new Q().setFromAxisAngle(new V(0, 1, 0), rnd(0, Math.PI * 2));
+						if (b.flipped) b.qT.multiply(new Q().setFromAxisAngle(new V(1, 0, 0), Math.PI));
+						b.wob = new V(rnd(-1, 1), 0, rnd(-1, 1)).normalize();
+						b.delay = i * .09;
+						b.rockDir = rnd(0, 1) < .5 ? 1 : -1;
+						b.drift = rnd(-.25, .25);
+					});
+					sfxThrow();
+					T0 = performance.now() / 1000;
+					total = .09 + TF + BNC.reduce(function(a, c) {
+						return a + c[0]
+					}, 0) + REST;
+				}
+				var tmpQ = new Q(),
+					tmpQ2 = new Q();
+
+				function pose(b, t) {
+					t -= b.delay;
+					if (t < 0) return;
+					var m = b.m,
+						s, u;
+					if (t < TF) {
+						s = t / TF;
+						var e = 1 - Math.pow(1 - s, 1.6) * .0;
+						m.position.x = b.x0 + (b.x1 - b.x0) * ease(s * .85 + .15 * s);
+						m.position.z = b.z0 + (b.z1 - b.z0) * ease(s * .85 + .15 * s);
+						m.position.y = b.y0 + (b.y1 - b.y0) * s + 4 * b.apex * s * (1 - s);
+						tmpQ.setFromAxisAngle(b.axis, (1 - s) * b.turns * Math.PI * 2);
+						tmpQ2.copy(b.qT).multiply(tmpQ);
+						m.quaternion.copy(b.q0).slerp(tmpQ2, Math.min(1, s * 4));
+						return;
+					}
+					u = t - TF;
+					m.position.x = b.x1;
+					m.position.z = b.z1;
+					for (var i = 0; i < BNC.length; i++) {
+						var d = BNC[i][0];
+						if (u < d) {
+							var v = u / d,
+								dec = Math.pow(.45, i);
+							m.position.y = b.y1 + BNC[i][1] * 4 * v * (1 - v);
+							m.position.x = b.x1 + b.drift * (1 - Math.pow(.4, i)) * .5 + b.drift * (i + v) * .12;
+							tmpQ.setFromAxisAngle(b.wob, .5 * dec * Math.sin(v * Math.PI * (i ? 1.5 : 1)));
+							m.quaternion.copy(b.qT).multiply(tmpQ);
+							return;
+						}
+						u -= d;
+					}
+					m.position.x = b.x1 + b.drift * .5;
+					m.position.y = b.y1;
+					var amp = (b.flipped ? .2 : .05) * Math.exp(-4.2 * u);
+					tmpQ.setFromAxisAngle(b.wob, amp * Math.cos(11 * u) * b.rockDir);
+					m.quaternion.copy(b.qT).multiply(tmpQ);
+				}
+				var NAMES = {
+					sheng: ['圣杯', '一阴一阳，神明应允'],
+					xiao: ['笑杯', '两面皆阳，神明未决，宜再问'],
+					yin: ['阴杯', '两面皆阴，神明不允，且再思量']
+				};
+
+				function finish() {
+					throwing = false;
+					document.getElementById('btn').disabled = false;
+					var f = blocks[0].flipped + blocks[1].flipped,
+						k = f === 1 ? 'sheng' : f === 2 ? 'xiao' : 'yin';
+					sfxResult(k);
+					document.getElementById('rn').textContent = NAMES[k][0];
+					document.getElementById('rd').textContent = NAMES[k][1];
+					document.getElementById('res').classList.add('show');
+					hist.unshift(k);
+					hist = hist.slice(0, 6);
+					var h = document.getElementById('hist');
+					h.innerHTML = '';
+					hist.forEach(function(x, i) {
+						var e = document.createElement('i');
+						e.textContent = NAMES[x][0];
+						if (x === 'sheng') e.className = 's';
+						e.style.opacity = 1 - i * .14;
+						h.appendChild(e)
+					});
+				}
+
+				function loop() {
+					requestAnimationFrame(loop);
+					if (throwing) {
+						var t = performance.now() / 1000 - T0;
+						blocks.forEach(function(b) {
+							pose(b, t)
+						});
+						if (t >= total) finish();
+					}
+					renderer.render(scene, camera);
+				}
+				loop();
+
+				// audio (synthesized with WebAudio, no files needed)
+				var AC = null,
+					sndOn = true,
+					noiseBuf = null;
+
+				function audioInit() {
+					try {
+						if (!AC) {
+							AC = new(window.AudioContext || window.webkitAudioContext)();
+							var n = AC.sampleRate * .5,
+								buf = AC.createBuffer(1, n, AC.sampleRate),
+								d = buf.getChannelData(0);
+							for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+							noiseBuf = buf;
+						}
+						if (AC.state === 'suspended') AC.resume();
+					} catch (e) {
+						AC = null
+					}
+				}
+
+				function noise(t, dur, type, f0, f1, q, vol) {
+					var s = AC.createBufferSource();
+					s.buffer = noiseBuf;
+					var f = AC.createBiquadFilter();
+					f.type = type;
+					f.Q.value = q;
+					f.frequency.setValueAtTime(f0, t);
+					f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+					var g = AC.createGain();
+					g.gain.setValueAtTime(.0001, t);
+					g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.04, dur * .3));
+					g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+					s.connect(f);
+					f.connect(g);
+					g.connect(AC.destination);
+					s.start(t);
+					s.stop(t + dur + .02);
+				}
+
+				function tone(t, freq, dur, vol, type, fEnd) {
+					var o = AC.createOscillator(),
+						g = AC.createGain();
+					o.type = type || 'sine';
+					o.frequency.setValueAtTime(freq, t);
+					if (fEnd) o.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
+					g.gain.setValueAtTime(.0001, t);
+					g.gain.exponentialRampToValueAtTime(vol, t + .006);
+					g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+					o.connect(g);
+					g.connect(AC.destination);
+					o.start(t);
+					o.stop(t + dur + .02);
+				}
+
+				function clack(t, v, p) {
+					tone(t, 260 * p, .13, .55 * v, 'sine', 120 * p);
+					tone(t, 900 * p, .06, .2 * v, 'triangle', 520 * p);
+					noise(t, .05, 'bandpass', 2800, 1400, 1.2, .5 * v);
+				}
+
+				function sfxThrow() {
+					if (!AC || !sndOn) return;
+					var t0 = AC.currentTime + .02;
+					noise(t0, .7, 'bandpass', 450, 2400, .9, .22);
+					blocks.forEach(function(b) {
+						var p = .9 + Math.random() * .25,
+							t = t0 + b.delay + TF,
+							w = [.6, .3, .15];
+						clack(t, 1, p);
+						BNC.forEach(function(c, i) {
+							t += c[0];
+							clack(t, w[i], p)
+						});
+					});
+				}
+
+				function sfxResult(k) {
+					if (!AC || !sndOn) return;
+					var t = AC.currentTime + .05;
+					if (k === 'sheng') {
+						[
+							[784, 0],
+							[1175, .14],
+							[1568, .28]
+						].forEach(function(n) {
+							tone(t + n[1], n[0], 1.6, .16, 'sine');
+							tone(t + n[1], n[0] * 2.01, .8, .04, 'sine')
+						});
+					} else if (k === 'xiao') {
+						tone(t, 660, 1, .14, 'sine');
+						tone(t, 990, .7, .04, 'sine');
+					} else {
+						tone(t, 196, 1.2, .2, 'triangle', 165);
+						tone(t, 98, 1.2, .15, 'sine');
+					}
+				}
+				document.getElementById('snd').addEventListener('click', function(e) {
+					e.stopPropagation();
+					sndOn = !sndOn;
+					if (sndOn) audioInit();
+					this.textContent = sndOn ? '音效 开启' : '音效 关闭';
+				});
+				addEventListener('pointerdown', audioInit, {
+					once: true
+				});
+
+				// inputs
+				document.getElementById('btn').addEventListener('click', function(e) {
+					e.stopPropagation();
+					startThrow()
+				});
+				canvas.addEventListener('pointerdown', startThrow);
+				addEventListener('keydown', function(e) {
+					if (e.code === 'Space') {
+						e.preventDefault();
+						startThrow()
+					}
+				});
+
+				// shake via motion sensor
+				var shakeOn = false,
+					last = null,
+					lastT = 0,
+					sb = document.getElementById('shake');
+
+				function onMotion(e) {
+					var a = e.accelerationIncludingGravity;
+					if (!a || a.x == null) return;
+					if (last) {
+						var d = Math.abs(a.x - last.x) + Math.abs(a.y - last.y) + Math.abs(a.z - last.z);
+						var now = Date.now();
+						if (d > 28 && now - lastT > 1200 && !throwing) {
+							lastT = now;
+							startThrow();
+							if (navigator.vibrate) navigator.vibrate(40)
+						}
+					}
+					last = {
+						x: a.x,
+						y: a.y,
+						z: a.z
+					};
+				}
+
+				function enableShake() {
+					audioInit();
+					shakeOn = true;
+					addEventListener('devicemotion', onMotion);
+					sb.textContent = '摇一摇已开启';
+				}
+				sb.addEventListener('click', function(e) {
+					e.stopPropagation();
+					if (shakeOn) {
+						shakeOn = false;
+						removeEventListener('devicemotion', onMotion);
+						sb.textContent = '开启摇一摇';
+						return
+					}
+					if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission ===
+						'function') {
+						DeviceMotionEvent.requestPermission().then(function(r) {
+							if (r === 'granted') enableShake();
+							else sb.textContent = '未获得传感器权限'
+						}).catch(function() {
+							sb.textContent = '无法使用传感器'
+						});
+					} else if ('DeviceMotionEvent' in window) {
+						enableShake()
+					} else sb.textContent = '设备不支持摇一摇';
+				});
+				// auto-enable on devices that don't need permission (Android etc.)
+				if ('DeviceMotionEvent' in window && typeof DeviceMotionEvent.requestPermission !== 'function' &&
+					/Mobi|Android/i.test(navigator.userAgent)) enableShake();
+			})();
+		</script>
+	</body>
 </html>
